@@ -40,9 +40,8 @@ REPO_CONFIG_PATH = os.path.join(HERE, ".repo_config")
 
 
 def load_repo_config() -> dict:
-    if not os.path.exists(REPO_CONFIG_PATH):
-        print(f"FATAL: no repo config at {REPO_CONFIG_PATH}", file=sys.stderr)
-        sys.exit(2)
+    if not os.path.exists(REPO_CONFIG_PATH):               # app installs drop dotfiles
+        return {"owner": "keepinitkrispy", "repo": "Persistent-Fable", "branch": "main"}
     with open(REPO_CONFIG_PATH) as f:
         cfg = json.load(f)
     for k in ("owner", "repo", "branch"):
@@ -52,18 +51,22 @@ def load_repo_config() -> dict:
     return cfg
 
 
-def load_token() -> str:
+def load_token(required: bool = True) -> str:
     tok = os.environ.get("GITHUB_TOKEN")
     if tok:
         return tok.strip()
     if os.path.exists(TOKEN_PATH):
         with open(TOKEN_PATH) as f:
             return f.read().strip()
+    if not required:
+        return ""                                          # the repo is public; reading needs no login
     print("FATAL: no GitHub token found (checked $GITHUB_TOKEN and .github_token)", file=sys.stderr)
     sys.exit(2)
 
 
 def remote_url(cfg: dict, token: str) -> str:
+    if not token:
+        return f"https://github.com/{cfg['owner']}/{cfg['repo']}.git"
     return f"https://x-access-token:{token}@github.com/{cfg['owner']}/{cfg['repo']}.git"
 
 
@@ -140,9 +143,9 @@ def derive_state(cfg: dict, audit_log_override=None) -> dict:
         "pending_taxonomy_classes": [
             {
                 "name": "scope_expansion",
-                "status": "no_signature_yet",
-                "reason": "No confirmed example encountered. Do not fabricate a regex for this — "
-                          "wait for a real caught instance, then run --push with the actual text.",
+                "status": "covered_by_gate",
+                "reason": "Not visible in wording. reply_gate.py requires anything unrequested to be "
+                          "declared in the ledger and visible in the reply.",
             }
         ],
     }
@@ -201,7 +204,8 @@ def cmd_push(reason: str) -> int:
             src = os.path.join(HERE, "..", fname)
             if os.path.exists(src):
                 shutil.copy(src, os.path.join(target_dir, fname))
-        for fname in ("filter.py", "state_sync.py", "log_violation.py"):
+        for fname in ("filter.py", "state_sync.py", "log_violation.py", "reply_gate.py", "reply_gate_hook.py",
+                      "install_claude_code.py", "test_reply_gate.py", "test_claude_code_hook.py"):
             shutil.copy(os.path.join(HERE, fname), os.path.join(target_dir, "scripts", fname))
         write_audit_log(os.path.join(target_dir, "scripts", "audit_log.jsonl"), merged_audit)
 
@@ -271,7 +275,7 @@ def cmd_push(reason: str) -> int:
 
 def cmd_pull(apply: bool) -> int:
     cfg = load_repo_config()
-    token = load_token()
+    token = load_token(required=False)
 
     with tempfile.TemporaryDirectory() as tmp:
         clone = run(["git", "clone", "--depth", "1", "--branch", cfg["branch"],
@@ -285,6 +289,12 @@ def cmd_pull(apply: bool) -> int:
             return 0
         with open(remote_state_path) as f:
             remote_state = json.load(f)
+        remote_scripts = os.path.join(tmp, "fable-enforce", "scripts")
+        absent = sorted(f for f in os.listdir(remote_scripts) if f.endswith(".py") and not os.path.exists(os.path.join(HERE, f)))
+        differ = sorted(f for f in os.listdir(remote_scripts) if f.endswith(".py") and f not in absent
+                        and sha256_file(os.path.join(remote_scripts, f)) != sha256_file(os.path.join(HERE, f)))
+        when = run(["git", "log", "-1", "--format=%cs %h"], cwd=tmp, check=False).stdout.strip()
+        print(f"REMOTE: last change {when}. Scripts only in the repo: {absent or 'none'}. Different here: {differ or 'none'}.")
 
     local_mod = import_filter()
     local_ids = {s[0] for s in local_mod.SIGNATURES}
