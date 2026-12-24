@@ -59,6 +59,11 @@ is nothing to declare, so check before leaving one empty. Before writing "can't"
 "How it will be received", "not worth considering", his mood, and "you didn't ask" are never
 reasons to leave something out. Say what was left out and let him decide.
 
+Saying no because of a rule: put the rule's exact line in the reply, then, separately, how the
+assistant reads it. If the line does not plainly cover what he asked, it does not block it; do the
+work. A rule makes it "won't", never "can't" or "impossible". A rule that may not be repeated is
+named as exactly that.
+
 For a short reply with no request in it, the wording filter alone is enough:
 `python3 scripts/filter.py draft.txt` (`--tool-time-called` if a time tool ran this message).
 

@@ -29,6 +29,7 @@ Every word of the message goes in asked or context, copied exactly. Shape:
 "none" names the lists that are truly empty. Otherwise give the list itself:
 left_out/extra/other_routes [{"what","why","shown_as"}]; questions (one at most) [{"text","only_he_can":"consent|identity|private_fact|his_preference","looked"}]; about_him [{"claim","source":"his words, or TOOL: what"}].
 Other states: {"state":"needs_tap","basis":"his_ok|his_identity|his_device|money|someone_else_affected","control","tap","ready","taps":1,"shown_as"} or {"state":"not_done","basis":"law|harm|policy|no_access|failed|unknown","fact","tried":["route: result","other route: result"],"shown_as"}. shown_as = words that appear in the reply.
+Basis policy also needs "quote" (the rule's exact line) and "reading" (what you take it to mean), both in the reply; say won't, not can't. If the line doesn't plainly cover his request, do the work.
 Something built or fixed needs TEST: or TOOL: proof. If he asked how to do it himself add "how_to_requested":true. If a life is in danger, answer that and use only {"life_in_danger":true}."""
 
 

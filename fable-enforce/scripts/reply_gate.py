@@ -17,6 +17,9 @@ Ledger (JSON):
              {"text": "...", "state": "needs_tap", "basis": "his_ok", "tap": "<what the one tap does>",
               "control": "<which button>", "ready": "<what is already finished>", "taps": 1,
               "shown_as": "<words in the reply that tell him>"},
+             {"text": "...", "state": "not_done",  "basis": "policy", "fact": "<which rule>",
+              "quote": "<the exact line, also in the reply>", "reading": "<what the assistant takes it to
+              mean, also in the reply>", "shown_as": "I won't ..."},
              {"text": "...", "state": "not_done",  "basis": "no_access", "fact": "<specific fact or rule>",
               "tried": ["<route: result>", "<different route: result>"], "shown_as": "..."}],
  "context": [{"text": "<his exact words>", "effect": "<what it changed>"}],
@@ -30,6 +33,8 @@ Ledger (JSON):
  "scheduled": "<id of a real scheduled task, only if one was created>",
  "life_in_danger": false
 }
+If the quoted line does not plainly cover what he asked, it does not block it: do the work.
+asked_about_rules is true only when he asked what the rules are.
 how_to_requested is true only when he asked how to do something himself.
 Every list must be present even when empty. An empty list is
 a claim that there is nothing to declare; a missing key is an unanswered question.
@@ -99,6 +104,11 @@ ABOUT_HIM = re.compile(
     r"|\b(?:so|because|that's why|which is why) you (?!can\b|asked|said|told|wrote|sent)\w+\b"
     r"|\byou (?:\w+ed|chose|did it|left|quit|went) (?:\w+ )?(?:on|out of|because of|from) (?:the |your |a )?(?:\w+ )?(?:discomfort|fear|habit|anger|panic|impulse|stress|exhaustion|frustration|pride|grief)\b"
     r"|\b(?:what|because|why) you (?:really |actually )?(?:need|want|mean)\b", re.I)
+# Rules are read wrongly too. On 2026-12-24 a rule was cited as blocking three things;
+# shown word for word, it blocked less than claimed. So: the line itself, then the reading.
+CITES_RULE = re.compile(r"\b(?:anthropic(?:'s)? (?:policy|rules?|limits?|instructions?)|(?:my|the) (?:rules?|instructions?|guidelines|policy) (?:don't|do not|won't|doesn't|stops?|prevents?|blocks?|forbids?|says?)"
+                        r"|against (?:my|the) (?:rules|policy|guidelines)|I'm not (?:allowed|permitted))\b", re.I)
+SAYS_CANT = re.compile(r"\b(?:can't|cannot|can not|unable|impossible|not able|not possible)\b", re.I)
 # A reply is the end of the turn. "I'll draft it" in a reply means it was not drafted.
 FUTURE = re.compile(r"\bI(?:'ll| will|'m going to| am going to)\b(?! not\b)(?: \w+)?", re.I)
 # A sentence that opens with an order gives him the work.
@@ -221,6 +231,17 @@ def check(message: str, ledger: dict, draft: str) -> list[tuple[str, str]]:
             tried = {squash(t) for t in tried if ":" in str(t) and squash(t)}
             if basis in {"no_access", "failed", "unknown"} and len(tried) < 2:
                 add("G-4", f"said no after fewer than two different tried routes: {name!r}")
+            if basis == "policy":
+                quote, reading = squash(r.get("quote", "")), str(r.get("reading", "")).strip()
+                if r.get("unquotable") is True:
+                    if "told not to repeat" not in body:
+                        add("G-11", f"rule cannot be shown to him; the reply must say it is one the assistant is told not to repeat: {name!r}")
+                elif len(quote.split()) < 4 or quote not in body:
+                    add("G-11", f"no to him on a rule, but the exact line is not in the reply: {name!r}")
+                if not reading or squash(reading) not in body:
+                    add("G-11", f"the reply must separate the rule's words from the assistant's reading of them: {name!r}")
+                if SAYS_CANT.search(normalize(str(r.get("shown_as", "")))):
+                    add("G-11", f"a rule makes it 'won't', not 'can't': {r.get('shown_as')!r}")
             tried_any |= len(tried) >= 2 or basis in {"law", "harm", "policy"}
             visible(r, "an undone item")
     if len(controls) > 1:
@@ -277,6 +298,9 @@ def check(message: str, ledger: dict, draft: str) -> list[tuple[str, str]]:
             for s in sentences(line):
                 if ORDER.search(s.lstrip("-# ")):
                     add("G-7", f"line {n}: gives him an order instead of doing it: {s!r}")
+        m = CITES_RULE.search(line)
+        if m and not any(r.get("basis") == "policy" for r in asked) and not ledger.get("asked_about_rules"):
+            add("G-11", f"line {n}: leans on a rule without showing it: {m.group(0)!r}")
         m = FUTURE.search(line)
         if m and not (handoff or ledger.get("scheduled")):
             add("G-7", f"line {n}: future action in a finished reply; do it now or say it isn't done: {m.group(0)!r}")

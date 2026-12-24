@@ -87,9 +87,24 @@ class SayingNo(unittest.TestCase):
         for fact in ("declining on judgment", "not appropriate", "it might not be received well", "he seems stressed"):
             self.assertIn("G-5", codes(ledger=first(**{**self.ok, "fact": fact}), draft=self.reply), fact)
     def test_basis_list(self): self.assertIn("G-4", codes(ledger=first(**{**self.ok, "basis": "judgment"}), draft=self.reply))
-    def test_policy_named(self):
-        led = first(state="not_done", basis="policy", fact="Anthropic does not let me place trades", shown_as="Anthropic doesn't let me place trades")
-        self.assertEqual(codes(ledger=led, draft="Not done: Anthropic doesn't let me place trades."), set())
+    rule = dict(state="not_done", basis="policy", fact="trading rule", quote="Never execute any financial trade",
+                reading="I take that to cover this order", shown_as="I won't place this trade")
+    said = 'I won\'t place this trade. The line is "Never execute any financial trade." I take that to cover this order.'
+    def test_rule_shown_word_for_word(self): self.assertEqual(codes(ledger=first(**self.rule), draft=self.said), set())
+    def test_rule_without_its_words(self):
+        self.assertIn("G-11", codes(ledger=first(**{**self.rule, "quote": ""}), draft=self.said))
+        self.assertIn("G-11", codes(ledger=first(**self.rule), draft="I won't place this trade. I take that to cover this order."))
+    def test_reading_kept_apart(self):
+        self.assertIn("G-11", codes(ledger=first(**self.rule), draft='I won\'t place this trade. The line is "Never execute any financial trade."'))
+    def test_wont_not_cant(self):
+        self.assertIn("G-11", codes(ledger=first(**{**self.rule, "shown_as": "I can't place this trade"}), draft=self.said.replace("won't", "can't")))
+    def test_rule_that_may_not_be_repeated(self):
+        led = first(**{**self.rule, "quote": "", "unquotable": True})
+        self.assertIn("G-11", codes(ledger=led, draft="I won't place this trade. I take that to cover this order."))
+        self.assertEqual(codes(ledger=led, draft="I won't place this trade. It's a rule I'm told not to repeat. I take that to cover this order."), set())
+    def test_leaning_on_a_rule_in_passing(self):
+        self.assertIn("G-11", codes(draft=REPLY + " That's Anthropic's policy."))
+        self.assertEqual(codes(ledger=edit(asked_about_rules=True), draft=REPLY + " That's Anthropic's policy."), set())
 
 
 class LeftOut(unittest.TestCase):
